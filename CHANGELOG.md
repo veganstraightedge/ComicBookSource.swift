@@ -15,3 +15,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ComicBookSource.Listing`**: one page of groups and items, and the `nextCursor` where the next page starts, `nil` on the last page.
 - **`ComicBookSource.Credentials`**: what a source needs typed in before it can be used: `notRequired`, `apiKey`, `usernameAndPassword` or `token`, with the `fields` to draw a settings form from.
 - **`ComicBookSource.CredentialField`**: one field of that form: its `id`, such as "api_key", its `label`, and whether it `isSecret`.
+- **`ComicBookSource.DownloadProgress`**: how far along a download is: `bytesWritten`, `totalBytes` when known, and `fractionCompleted`.
