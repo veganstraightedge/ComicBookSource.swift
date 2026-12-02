@@ -62,3 +62,21 @@ extension ComicBookSource {
     ) async throws -> URL
   }
 }
+
+extension ComicBookSource.Source {
+  /// The first page of what's in `group`, or in the source's top level when `group` is `nil`.
+  public func browse(_ group: ComicBookSource.Group? = nil) async throws -> ComicBookSource.Listing {
+    try await browse(group, cursor: nil)
+  }
+
+  /// The first page of what the source finds for `query`.
+  public func search(for query: String) async throws -> ComicBookSource.Listing {
+    try await search(for: query, cursor: nil)
+  }
+
+  /// Downloads `item` into `folder`, as `download(_:to:progress:)` does, without reporting
+  /// progress.
+  public func download(_ item: ComicBookSource.Item, to folder: URL) async throws -> URL {
+    try await download(item, to: folder) { _ in }
+  }
+}
