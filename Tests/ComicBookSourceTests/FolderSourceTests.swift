@@ -109,7 +109,7 @@ import Testing
     #expect(listing == ComicBookSource.Listing())
   }
 
-  @Test(arguments: ["later", "-1", "1.5", ""])
+  @Test(arguments: ["later", "-1", "1.5", "01", ""])
   func throwsForACursorItDidNotGiveOut(cursor: String) async throws {
     let source = ComicBookSource.FolderSource(root: library)
 
