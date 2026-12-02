@@ -76,6 +76,47 @@ import Testing
     #expect(!listing.items.map(\.title).contains(".Saga 3"))
   }
 
+  @Test func listsAPageAtATime() async throws {
+    let source = ComicBookSource.FolderSource(root: library, pageSize: 3)
+
+    let first = try await source.browse(nil, cursor: nil)
+    let second = try await source.browse(nil, cursor: first.nextCursor)
+
+    #expect(first.groups.map(\.id) == ["Dark Horse", "Image"])
+    #expect(first.items.map(\.id) == ["Loose Comic.cbt"])
+    #expect(first.nextCursor == "3")
+    #expect(second.groups.isEmpty)
+    #expect(second.items.map(\.id) == ["Pokémon Adventures 1.cbz"])
+    #expect(second.nextCursor == nil)
+  }
+
+  @Test func aPageCanStartAmongTheGroups() async throws {
+    let source = ComicBookSource.FolderSource(root: library, pageSize: 2)
+
+    let listing = try await source.browse(nil, cursor: "1")
+
+    #expect(listing.groups.map(\.id) == ["Image"])
+    #expect(listing.items.map(\.id) == ["Loose Comic.cbt"])
+    #expect(listing.nextCursor == "3")
+  }
+
+  @Test func aCursorPastTheEndIsAnEmptyLastPage() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    let listing = try await source.browse(nil, cursor: "40")
+
+    #expect(listing == ComicBookSource.Listing())
+  }
+
+  @Test(arguments: ["later", "-1", "1.5", ""])
+  func throwsForACursorItDidNotGiveOut(cursor: String) async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    await #expect(throws: ComicBookSourceError.invalidCursor(cursor)) {
+      try await source.browse(nil, cursor: cursor)
+    }
+  }
+
   @Test(arguments: ["Marvel", "Image/Saga/Saga 1.cbz", "../Library", "Image/../Image", "/Image", ""])
   func throwsForAGroupItDoesNotHave(id: String) async throws {
     let source = ComicBookSource.FolderSource(root: library)

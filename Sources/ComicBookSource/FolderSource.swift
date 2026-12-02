@@ -21,9 +21,15 @@ extension ComicBookSource {
     /// The source's name: the folder's name unless another is given.
     public let name: String
 
-    public init(root: URL, name: String? = nil) {
+    /// How many groups and items, together, a listing has at most.
+    public let pageSize: Int
+
+    public init(root: URL, name: String? = nil, pageSize: Int = 100) {
+      precondition(pageSize > 0, "A page needs room for at least one group or item.")
+
       self.root = root
       self.name = name ?? root.lastPathComponent
+      self.pageSize = pageSize
     }
 
     /// The folder.
@@ -57,7 +63,7 @@ extension ComicBookSource {
         }
       }
 
-      return Listing(groups: groups, items: items)
+      return try page(groups: groups, items: items, cursor: cursor)
     }
 
     public func search(for query: String, cursor: String?) async throws -> Listing {
@@ -70,6 +76,33 @@ extension ComicBookSource {
       progress: @escaping @Sendable (DownloadProgress) -> Void
     ) async throws -> URL {
       throw ComicBookSourceError.itemNotFound(id: item.id)
+    }
+
+    /// The page of `groups`, then `items`, that starts at `cursor`: how many come before it, or none
+    /// when it's `nil`.
+    private func page(groups: [Group], items: [Item], cursor: String?) throws -> Listing {
+      let start = try offset(of: cursor)
+      let end = start + pageSize
+      let total = groups.count + items.count
+
+      let pageGroups = groups[min(start, groups.count)..<min(end, groups.count)]
+      let itemStart = min(max(start - groups.count, 0), items.count)
+      let itemEnd = min(max(end - groups.count, 0), items.count)
+      let pageItems = items[itemStart..<itemEnd]
+      let nextCursor = end < total ? String(end) : nil
+
+      return Listing(groups: Array(pageGroups), items: Array(pageItems), nextCursor: nextCursor)
+    }
+
+    /// How many groups and items come before the page `cursor` starts.
+    private func offset(of cursor: String?) throws -> Int {
+      guard let cursor else { return 0 }
+
+      guard let offset = Int(cursor), offset >= 0, String(offset) == cursor else {
+        throw ComicBookSourceError.invalidCursor(cursor)
+      }
+
+      return offset
     }
 
     /// The folder `group` is, or the root when `group` is `nil`.
