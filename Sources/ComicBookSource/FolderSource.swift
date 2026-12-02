@@ -24,12 +24,17 @@ extension ComicBookSource {
     /// How many groups and items, together, a listing has at most.
     public let pageSize: Int
 
-    public init(root: URL, name: String? = nil, pageSize: Int = 100) {
+    /// How many bytes a download copies between progress reports.
+    public let chunkSize: Int
+
+    public init(root: URL, name: String? = nil, pageSize: Int = 100, chunkSize: Int = 1_048_576) {
       precondition(pageSize > 0, "A page needs room for at least one group or item.")
+      precondition(chunkSize > 0, "A chunk needs room for at least one byte.")
 
       self.root = root
       self.name = name ?? root.lastPathComponent
       self.pageSize = pageSize
+      self.chunkSize = chunkSize
     }
 
     /// The folder.
@@ -64,12 +69,47 @@ extension ComicBookSource {
       return try page(groups: groups, items: items, cursor: cursor)
     }
 
+    /// Copies an item's file into a folder, under the same name, a chunk at a time.
+    ///
+    /// `progress` is called before the first chunk and after each one. When the task is cancelled,
+    /// the copy stops, its partial file is removed, and `CancellationError` is thrown.
     public func download(
       _ item: Item,
       to folder: URL,
       progress: @escaping @Sendable (DownloadProgress) -> Void
     ) async throws -> URL {
-      throw ComicBookSourceError.itemNotFound(id: item.id)
+      let file = try fileURL(for: item)
+      let destination = folder.appending(component: file.lastPathComponent)
+      let fileManager = FileManager.default
+
+      try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+      guard !fileManager.fileExists(atPath: destination.path(percentEncoded: false)) else {
+        throw ComicBookSourceError.destinationExists(destination)
+      }
+
+      let totalBytes = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize.map(Int64.init)
+      let reader = try FileHandle(forReadingFrom: file)
+      defer { try? reader.close() }
+      fileManager.createFile(atPath: destination.path(percentEncoded: false), contents: nil)
+
+      do {
+        let writer = try FileHandle(forWritingTo: destination)
+        defer { try? writer.close() }
+        var bytesWritten: Int64 = 0
+        progress(DownloadProgress(bytesWritten: bytesWritten, totalBytes: totalBytes))
+
+        while let chunk = try reader.read(upToCount: chunkSize), !chunk.isEmpty {
+          try Task.checkCancellation()
+          try writer.write(contentsOf: chunk)
+          bytesWritten += Int64(chunk.count)
+          progress(DownloadProgress(bytesWritten: bytesWritten, totalBytes: totalBytes))
+        }
+      } catch {
+        try? fileManager.removeItem(at: destination)
+        throw error
+      }
+
+      return destination
     }
 
     /// The subfolders and comic book files in `folder`, whose ID is `id`, or the root's when `id` is
@@ -155,6 +195,20 @@ extension ComicBookSource {
 
       guard let url = url(for: group.id), isFolder(url) else {
         throw ComicBookSourceError.groupNotFound(id: group.id)
+      }
+
+      return url
+    }
+
+    /// The comic book file `item` is.
+    private func fileURL(for item: Item) throws -> URL {
+      guard
+        let url = url(for: item.id),
+        Self.formats.contains(url.pathExtension.lowercased()),
+        FileManager.default.fileExists(atPath: url.path(percentEncoded: false)),
+        !isFolder(url)
+      else {
+        throw ComicBookSourceError.itemNotFound(id: item.id)
       }
 
       return url

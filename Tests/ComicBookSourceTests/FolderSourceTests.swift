@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import ComicBookSource
@@ -172,6 +173,95 @@ import Testing
     #expect(second.nextCursor == nil)
   }
 
+  @Test func downloadsByCopyingTheFileIntoAFolder() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+    let inbox = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: inbox) }
+    let item = ComicBookSource.Item(id: "Image/Saga/Saga 1.cbz", title: "Saga 1")
+
+    let file = try await source.download(item, to: inbox) { _ in }
+
+    #expect(file == inbox.appending(component: "Saga 1.cbz"))
+    #expect(try Data(contentsOf: file) == Data(contentsOf: library.appending(path: "Image/Saga/Saga 1.cbz")))
+  }
+
+  @Test func makesTheFolderWhenItIsNotThere() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+    let inbox = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: inbox) }
+    let item = ComicBookSource.Item(id: "Loose Comic.cbt", title: "Loose Comic")
+
+    let file = try await source.download(item, to: inbox.appending(path: "New/Inbox")) { _ in }
+
+    #expect(file == inbox.appending(path: "New/Inbox/Loose Comic.cbt"))
+    #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+  }
+
+  @Test func reportsProgressAsEachChunkIsWritten() async throws {
+    let source = ComicBookSource.FolderSource(root: library, chunkSize: 64)
+    let inbox = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: inbox) }
+    let item = ComicBookSource.Item(id: "Image/Saga/Saga 1.cbz", title: "Saga 1")
+    let reports = Mutex<[ComicBookSource.DownloadProgress]>([])
+
+    _ = try await source.download(item, to: inbox) { progress in
+      reports.withLock { $0.append(progress) }
+    }
+
+    #expect(
+      reports.withLock(\.self) == [
+        ComicBookSource.DownloadProgress(bytesWritten: 0, totalBytes: 175),
+        ComicBookSource.DownloadProgress(bytesWritten: 64, totalBytes: 175),
+        ComicBookSource.DownloadProgress(bytesWritten: 128, totalBytes: 175),
+        ComicBookSource.DownloadProgress(bytesWritten: 175, totalBytes: 175),
+      ]
+    )
+  }
+
+  @Test func doesNotReplaceAFileAlreadyThere() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+    let inbox = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: inbox) }
+    let item = ComicBookSource.Item(id: "Image/Saga/Saga 1.cbz", title: "Saga 1")
+    let existing = inbox.appending(component: "Saga 1.cbz")
+    try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+    try Data("mine".utf8).write(to: existing)
+
+    await #expect(throws: ComicBookSourceError.destinationExists(existing)) {
+      try await source.download(item, to: inbox) { _ in }
+    }
+    #expect(try Data(contentsOf: existing) == Data("mine".utf8))
+  }
+
+  @Test func stopsAndRemovesThePartialFileWhenCancelled() async throws {
+    let source = ComicBookSource.FolderSource(root: library, chunkSize: 64)
+    let inbox = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: inbox) }
+    let item = ComicBookSource.Item(id: "Image/Saga/Saga 1.cbz", title: "Saga 1")
+
+    let download = Task {
+      withUnsafeCurrentTask { $0?.cancel() }
+      return try await source.download(item, to: inbox) { _ in }
+    }
+
+    await #expect(throws: CancellationError.self) { try await download.value }
+    #expect(!FileManager.default.fileExists(atPath: inbox.appending(component: "Saga 1.cbz").path(percentEncoded: false)))
+  }
+
+  @Test(arguments: [
+    "Image/Saga/Saga 99.cbz", "Image/Saga/notes.txt", "Image/Saga/.Saga 3.cbz", "Image/Saga", "../Library/Loose Comic.cbt",
+  ])
+  func throwsForAnItemItDoesNotHave(id: String) async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+    let inbox = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: inbox) }
+    let item = ComicBookSource.Item(id: id, title: "Elsewhere")
+
+    await #expect(throws: ComicBookSourceError.itemNotFound(id: id)) {
+      try await source.download(item, to: inbox) { _ in }
+    }
+  }
+
   @Test(arguments: ["Marvel", "Image/Saga/Saga 1.cbz", "../Library", "Image/../Image", "/Image", ""])
   func throwsForAGroupItDoesNotHave(id: String) async throws {
     let source = ComicBookSource.FolderSource(root: library)
@@ -180,5 +270,10 @@ import Testing
     await #expect(throws: ComicBookSourceError.groupNotFound(id: id)) {
       try await source.browse(group, cursor: nil)
     }
+  }
+
+  /// A folder in the temporary directory that isn't there yet.
+  private func temporaryFolder() -> URL {
+    FileManager.default.temporaryDirectory.appending(component: "ComicBookSourceTests-\(UUID().uuidString)")
   }
 }
