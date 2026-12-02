@@ -43,31 +43,25 @@ extension ComicBookSource {
     /// The folder is `group`'s, or the source's own when `group` is `nil`.
     public func browse(_ group: Group?, cursor: String?) async throws -> Listing {
       let folder = try folderURL(for: group)
-      let contents = try FileManager.default.contentsOfDirectory(
-        at: folder,
-        includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
-        options: [.skipsHiddenFiles]
-      )
-      .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-
-      var groups: [Group] = []
-      var items: [Item] = []
-
-      for url in contents {
-        let id = [group?.id, url.lastPathComponent].compactMap(\.self).joined(separator: "/")
-
-        if isFolder(url) {
-          groups.append(Group(id: id, title: url.lastPathComponent))
-        } else if let item = try item(id: id, at: url) {
-          items.append(item)
-        }
-      }
+      let (groups, items) = try contents(of: folder, id: group?.id)
 
       return try page(groups: groups, items: items, cursor: cursor)
     }
 
+    /// Finds the subfolders, then the comic book files, anywhere in the folder, whose names have
+    /// every word of `query` in them, ignoring case and accents, each in Finder's order of their
+    /// paths.
+    ///
+    /// A file's name is searched without its extension.
     public func search(for query: String, cursor: String?) async throws -> Listing {
-      Listing()
+      let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+      guard !words.isEmpty else { return try page(groups: [], items: [], cursor: cursor) }
+
+      let (allGroups, allItems) = try everything(in: root, id: nil)
+      let groups = allGroups.filter { Self.name($0.title, hasEvery: words) }.sorted { Self.isInOrder($0.id, $1.id) }
+      let items = allItems.filter { Self.name($0.title, hasEvery: words) }.sorted { Self.isInOrder($0.id, $1.id) }
+
+      return try page(groups: groups, items: items, cursor: cursor)
     }
 
     public func download(
@@ -76,6 +70,56 @@ extension ComicBookSource {
       progress: @escaping @Sendable (DownloadProgress) -> Void
     ) async throws -> URL {
       throw ComicBookSourceError.itemNotFound(id: item.id)
+    }
+
+    /// The subfolders and comic book files in `folder`, whose ID is `id`, or the root's when `id` is
+    /// `nil`, each in Finder's order.
+    private func contents(of folder: URL, id: String?) throws -> (groups: [Group], items: [Item]) {
+      let urls = try FileManager.default.contentsOfDirectory(
+        at: folder,
+        includingPropertiesForKeys: [.isDirectoryKey, .fileSizeKey],
+        options: [.skipsHiddenFiles]
+      )
+      .sorted { Self.isInOrder($0.lastPathComponent, $1.lastPathComponent) }
+
+      var groups: [Group] = []
+      var items: [Item] = []
+
+      for url in urls {
+        let childID = [id, url.lastPathComponent].compactMap(\.self).joined(separator: "/")
+
+        if isFolder(url) {
+          groups.append(Group(id: childID, title: url.lastPathComponent))
+        } else if let item = try item(id: childID, at: url) {
+          items.append(item)
+        }
+      }
+
+      return (groups, items)
+    }
+
+    /// The subfolders and comic book files in `folder`, whose ID is `id`, and in all its subfolders.
+    private func everything(in folder: URL, id: String?) throws -> (groups: [Group], items: [Item]) {
+      var (groups, items) = try contents(of: folder, id: id)
+
+      for group in groups {
+        let (subgroups, subitems) = try everything(in: folder.appending(component: group.title), id: group.id)
+        groups += subgroups
+        items += subitems
+      }
+
+      return (groups, items)
+    }
+
+    /// Whether `name` has every one of `words` in it, ignoring case and accents.
+    private static func name(_ name: String, hasEvery words: [String]) -> Bool {
+      words.allSatisfy { name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+    }
+
+    /// Whether `first` comes before `second` in Finder's order, which counts numbers in names, so
+    /// "Saga 2" comes before "Saga 10".
+    private static func isInOrder(_ first: String, _ second: String) -> Bool {
+      first.localizedStandardCompare(second) == .orderedAscending
     }
 
     /// The page of `groups`, then `items`, that starts at `cursor`: how many come before it, or none

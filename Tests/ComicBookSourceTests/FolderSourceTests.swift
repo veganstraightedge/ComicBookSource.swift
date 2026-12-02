@@ -117,6 +117,61 @@ import Testing
     }
   }
 
+  @Test func searchesTheNamesOfEverythingInItForEveryWord() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    let listing = try await source.search(for: "SAGA 1", cursor: nil)
+
+    #expect(listing.groups.isEmpty)
+    #expect(listing.items.map(\.id) == ["Image/Saga/Saga 1.cbz", "Image/Saga/Saga 10.cbz"])
+    #expect(listing.nextCursor == nil)
+  }
+
+  @Test func findsSubfoldersTooFirst() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    let listing = try await source.search(for: "saga", cursor: nil)
+
+    #expect(listing.groups == [ComicBookSource.Group(id: "Image/Saga", title: "Saga")])
+    #expect(listing.items.map(\.id) == ["Image/Saga/Saga 1.cbz", "Image/Saga/Saga 2.cbz", "Image/Saga/Saga 10.cbz"])
+  }
+
+  @Test func ignoresAccents() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    let listing = try await source.search(for: "pokemon", cursor: nil)
+
+    #expect(listing.items.map(\.id) == ["Pokémon Adventures 1.cbz"])
+  }
+
+  @Test func searchesTitlesNotFormats() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    let listing = try await source.search(for: "cbz", cursor: nil)
+
+    #expect(listing == ComicBookSource.Listing())
+  }
+
+  @Test func findsNothingForABlankQuery() async throws {
+    let source = ComicBookSource.FolderSource(root: library)
+
+    let listing = try await source.search(for: "  ", cursor: nil)
+
+    #expect(listing == ComicBookSource.Listing())
+  }
+
+  @Test func searchesAPageAtATime() async throws {
+    let source = ComicBookSource.FolderSource(root: library, pageSize: 2)
+
+    let first = try await source.search(for: "saga", cursor: nil)
+    let second = try await source.search(for: "saga", cursor: first.nextCursor)
+
+    #expect(first.groups.map(\.id) == ["Image/Saga"])
+    #expect(first.items.map(\.id) == ["Image/Saga/Saga 1.cbz"])
+    #expect(second.items.map(\.id) == ["Image/Saga/Saga 2.cbz", "Image/Saga/Saga 10.cbz"])
+    #expect(second.nextCursor == nil)
+  }
+
   @Test(arguments: ["Marvel", "Image/Saga/Saga 1.cbz", "../Library", "Image/../Image", "/Image", ""])
   func throwsForAGroupItDoesNotHave(id: String) async throws {
     let source = ComicBookSource.FolderSource(root: library)
