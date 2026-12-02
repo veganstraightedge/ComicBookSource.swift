@@ -21,7 +21,8 @@ let package = Package(
     ),
     .testTarget(
       name: "ComicBookSourceTests",
-      dependencies: ["ComicBookSource"]
+      dependencies: ["ComicBookSource"],
+      resources: [.copy("Fixtures")]
     ),
   ]
 )

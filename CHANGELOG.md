@@ -18,3 +18,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ComicBookSource.DownloadProgress`**: how far along a download is: `bytesWritten`, `totalBytes` when known, and `fractionCompleted`.
 - **`ComicBookSourceError`**: `groupNotFound`, `itemNotFound`, `invalidCursor`, `destinationExists` and `unauthorized`, each with a sentence saying what went wrong.
 - **`ComicBookSource.Source`**: the protocol each source follows: its `name`, `homeURL` and `credentials`, `browse(_:cursor:)` into its groups a page at a time, `search(for:cursor:)`, and `download(_:to:progress:)` an item into a folder.
+- **`ComicBookSource.FolderSource`**: a folder of comic book files as a source, such as one on a mounted drive. It's named for its folder unless given a name, its home is the folder, and it needs no credentials.
