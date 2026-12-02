@@ -13,7 +13,7 @@
 - Paging: one opaque `String` cursor in `Listing.nextCursor`, handed back to the same call. Groups and items share one page, groups first.
 - `browse` takes a `Group?` (`nil` for the top level), not a path string, mirroring how `MetadataSource.issue(for:)` takes a `Match`. A group can be rebuilt from a kept ID.
 - Progress: a `@Sendable` closure, `@escaping` so adapters can hand it to `URLSession` delegates, rather than an `AsyncStream`. It's called at least once, when the download is done. The short form `download(_:to:)` reports none.
-- Downloads never replace a file: they throw `destinationExists` rather than overwrite or pick a new name such as "Saga 1 2.cbz". The destination folder is made when it isn't there.
+- Downloads never replace a file: they throw `destinationExists` rather than overwrite or pick a new name such as "Saga 1 2.cbz". The destination folder is made when it isn't there. `FolderSource` checks for a file there before creating its copy, so a file appearing in between could be overwritten; the Ruby gem opens its copy exclusively instead.
 - `search` is required of every source. A source that can't search would return an empty listing.
 - `Item`, `Group` and `Listing` aren't `Codable`, matching `ComicInfo.Match`.
 - `FolderSource`:
