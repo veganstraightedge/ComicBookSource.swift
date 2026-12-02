@@ -11,3 +11,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The package's scaffolding: the `ComicBookSource` namespace, scripts, CI, Swift Testing and swift format.
 - **`ComicBookSource.Item`**: one comic book file a source has: its stable `id`, `title`, and what else the source knows: `series`, `number`, `year`, `publisher`, `coverURL`, `fileSize` and `format`, such as "cbz".
+- **`ComicBookSource.Group`**: a place in a source to browse into, such as a folder or a series, with a stable `id` and a `title`.
+- **`ComicBookSource.Listing`**: one page of groups and items, and the `nextCursor` where the next page starts, `nil` on the last page.
