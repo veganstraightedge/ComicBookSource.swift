@@ -17,3 +17,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ComicBookSource.CredentialField`**: one field of that form: its `id`, such as "api_key", its `label`, and whether it `isSecret`.
 - **`ComicBookSource.DownloadProgress`**: how far along a download is: `bytesWritten`, `totalBytes` when known, and `fractionCompleted`.
 - **`ComicBookSourceError`**: `groupNotFound`, `itemNotFound`, `invalidCursor`, `destinationExists` and `unauthorized`, each with a sentence saying what went wrong.
+- **`ComicBookSource.Source`**: the protocol each source follows: its `name`, `homeURL` and `credentials`, `browse(_:cursor:)` into its groups a page at a time, `search(for:cursor:)`, and `download(_:to:progress:)` an item into a folder.
